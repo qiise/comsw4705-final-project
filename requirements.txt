@@ -5,3 +5,6 @@ jupyter
 huggingface_hub
 datasets
 scikit-learn
+transformers>=4.40,<5
+torch>=2.6
+safetensors>=0.4
