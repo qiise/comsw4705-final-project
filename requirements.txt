@@ -1,0 +1,7 @@
+numpy
+pandas
+matplotlib
+jupyter
+huggingface_hub
+datasets
+scikit-learn
