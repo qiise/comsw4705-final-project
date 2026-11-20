@@ -12,4 +12,10 @@ data/processed/*
 .venv/
 __pycache__/
 *.py[cod]
-results/generated/
+results/generated/*
+!results/generated/naturalness/
+results/generated/naturalness/*
+!results/generated/naturalness/dev_sample100_seed42/
+results/generated/naturalness/dev_sample100_seed42/*
+!results/generated/naturalness/dev_sample100_seed42/findings.txt
+!results/generated/naturalness/dev_sample100_seed42/dev_scores.tsv

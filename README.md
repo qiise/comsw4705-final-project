@@ -38,8 +38,181 @@ Outputs in `data/processed/`:
 The random baseline uses the same quality-eligible pool, excludes group samples,
 and matches their lengths exactly. Token totals are whitespace/cached-word
 proxies; actual Llama token totals depend on the partner's tokenizer and prompt.
-These generated files are gitignored and must be transferred separately.
+The four fine-tuning datasets are allowed by `.gitignore`; other generated
+analysis and metadata files remain ignored and must be transferred separately.
 Original raw files, cached annotations and previous reports are unchanged.
+
+### Probability-fraction naturalness evaluation
+
+Implemented in `src/evaluation/`, separately from SPF preprocessing. It never
+strips punctuation, reruns language ID, alters training subsets, or fine-tunes
+a model. Existing requirements already supply the needed packages.
+
+**Method and scope.** [Çano and Bojar (2020), *Automating Text Naturalness
+Evaluation of NLG Systems*](https://arxiv.org/pdf/2006.13268), Section 3.2,
+defines the unnumbered probability-fraction formula:
+
+```text
+Fp_t = P_D(actual_token_t | preceding_context)
+       / max_v P_D(v | preceding_context)
+     = exp(logit_actual - max_v(logit_v))
+Fp_sentence = mean_t(Fp_t)
+```
+
+Section 3.1, Equation 1 defines `h_score = n_h / (n_h + n_m)`.
+Section 3.2, Equation 2 assigns `h` when `Fp_sentence < threshold`, otherwise
+`m` (including equality). The hypothesis is that generated text tends to select
+more high-probability terms; lower Fp is consequently the human-like direction.
+Thresholds require empirical selection. Section 3.3 discusses discretization
+loss, alternative classes (Equations 3–4), and malformed-text limitations.
+Section 4 compares English news-summary probability fractions with GPT-2 small
+and BERT; it does not establish Spanglish validity or a universal threshold.
+We implement the primary two-class scheme, not the optional three-class scheme.
+
+**Scoring protocol.** `probability_fraction.py` loads `openai-community/gpt2`
+(the `gpt2` checkpoint) at pinned revision
+`607a30d783dfa663caf39e06633721c8d4cfcd7e`, using safetensors and float32.
+It freezes weights, calls `eval()` and `torch.inference_mode()`, and defaults
+to CPU with four threads. Its signature records revision, implementation hash,
+package versions, dtype, device, context limit and first-token/length policies.
+Batch size does not change the scoring definition; floating-point values may
+differ slightly across hardware/batch configurations.
+
+GPT-2's end-of-text/BOS token (50256) is prepended as context. For input
+`[BOS, x1, x2, ...]`, logits at positions `[0, 1, ...]` predict `[x1, x2, ...]`.
+Thus every original token, including the first, is scored without looking ahead.
+No terminal EOS is appended or scored. Right-padding positions are excluded.
+The paper's word-level description is implemented over GPT-2 **BPE subwords**;
+we do not merge subwords, substitute token ranks, or average log-likelihoods.
+This reproduces the probability-ratio calculation with explicit implementation
+choices, not a claim to replicate the paper's numerical experiment exactly.
+
+The maximum input length is 1,024 tokens including BOS (1,023 text tokens).
+Overlength text returns an error by default. `--long-policy truncate` explicitly
+scores the first 1,023 text tokens, reports omitted counts, and retains the full
+original string. Truncated records are excluded from aggregate Fp and h-score.
+Empty inputs have no score, never a fabricated zero. Scoring errors are exported.
+The h-score denominator includes only successfully scored full sentences.
+
+**Reproduce the implemented tests and diagnostic.** Run from the repository root:
+
+```powershell
+python -m unittest discover -s tests -p test_probability_fraction.py -v
+python -m src.evaluation.smoke_test
+python -m src.evaluation.analyze_dev --sample 100 --seed 42 --batch-size 8 --save-tokens
+```
+
+The first real-model run downloads approximately 550 MB into the ignored
+`.cache/huggingface/hub/`. After caching, append `--local-files-only` to the
+smoke and analysis commands for fully offline inference. To include the actual
+GPT-2 smoke in the complete test suite:
+
+```powershell
+$env:RUN_GPT2_SMOKE = '1'
+python -m unittest discover -s tests -v
+Remove-Item Env:RUN_GPT2_SMOKE
+```
+
+Unit tests cover synthetic probability ratios, causal shift, padding, range,
+numerical stability, mean aggregation, empty/overlength inputs, text preservation,
+batching, calibration and integration. The real-model smoke also checks batched
+results against separate prefix-only softmax-ratio calculations.
+
+**Initial development diagnostic (seed 42, 100 of 791 dev rows).** Each selected
+row is scored as original CS, corresponding EN, and a reproducibly shuffled CS
+control. The controls preserve whitespace slots and punctuation-bearing chunks;
+they are explicitly labeled and never used as machine calibration examples.
+No references are rewritten. All 300 sentences scored without errors/truncation.
+
+| Condition | Mean Fp | Sentence SD | Mean BPE pieces / whitespace word | Pearson Fp vs BPE length |
+|---|---:|---:|---:|---:|
+| Spanglish reference | 0.21648 | 0.08782 | 1.774 | 0.420 |
+| English reference | 0.28932 | 0.10008 | 1.341 | 0.207 |
+| Shuffled Spanglish | 0.15118 | 0.07338 | 1.774 | 0.389 |
+
+Spanglish Fp is lower than English in 78% of pairs. Shuffling lowers Fp in 87%
+of pairs, so interpreting lower Fp as better grammar would favor corrupted text.
+The observed English preference in continuation probabilities can reverse into
+an apparent human-likeness preference for less predictable Spanish/corrupt text.
+This is consistent with language sensitivity, not proof of a causal language
+bias: translations, spelling, lengths and domain are also confounded.
+
+GPT-2 is an English-trained byte-level BPE model; see its
+[model card](https://huggingface.co/openai-community/gpt2).
+Illustrative leading-space words `hello` and `tomorrow` take one BPE piece each,
+whereas `hola` takes two and `mañana` three. Splitting words changes their weight
+in the mean and creates predictable within-word continuations. These examples
+are not representative estimates for all Spanish words. The paired corpus
+token-density comparison is a diagnostic, not a new word-level metric.
+The sample includes one repeated CS text; paired bootstrap intervals are
+exploratory. First-token BOS scoring may also contribute to length effects.
+
+Results are in the ignored `results/generated/naturalness/` directory:
+
+- `gpt2_smoke.json`: real checkpoint checks and per-token scores.
+- `dev_sample100_seed42/dev_scores.tsv` and `.jsonl`: original text, IDs,
+  token counts, Fp, model identity, errors/truncation; JSONL includes token IDs,
+  BPE spellings, offsets and individual ratios with `--save-tokens`.
+- `dev_sample100_seed42/dev_summary.json`: quantiles, correlations, paired
+  differences/bootstrap intervals, tokenization diagnostics and provenance.
+- `dev_sample100_seed42/dev_diagnostics.png`: distributions, length and
+  tokenization plots; `findings.txt` gives an interpretation.
+- `dev_sample100_seed42/held_out_manifest.json`: hashes/IDs reserving **all**
+  dev rows against calibration leakage.
+
+**Empirical threshold calibration, when genuine data is available.** No machine
+outputs were supplied, so this run reports Fp only: no threshold or h-score.
+Prepare separate human and machine CSV/TSV files with `example_id,text`, unique
+IDs (for example `cal_h:1`, `cal_m:1`), and genuine provenance. Exclude all held-out
+prompts, references and outputs; supply their files/manifests to `--held-out`.
+The following commands are for future real files, not bundled synthetic data:
+
+```powershell
+python -m src.evaluation.calibrate_threshold --human human_calibration.csv --machine machine_calibration.csv --human-description "Describe human data provenance" --machine-description "Describe generator, checkpoint and decoding" --held-out results/generated/naturalness/dev_sample100_seed42/held_out_manifest.json held_out_generations.csv --local-files-only
+```
+
+`human_likeliness.py` implements Equations 1–2. Calibration selects a scalar
+threshold maximizing balanced accuracy over score partitions, with smallest
+threshold breaking ties; this optimization criterion is our documented protocol,
+not a criterion prescribed by the paper. No neural classifier is trained.
+Both genuine classes must be present and fully scored. Exact/normalized text
+and ID overlap with held-out examples is rejected. IDs must be consistent across
+files; normalized matching cannot detect all paraphrase or near-duplicate leakage.
+Calibration accuracy is fit accuracy, not independent validation. The resulting
+`calibration.json` records provenance, memberships, all candidate thresholds and
+settings. Validate its transfer and human-judgment agreement before treating
+h-score as naturalness. Neither current Fp nor a future h-score is a validated
+direct measure of Spanglish naturalness.
+
+**Compare future Llama outputs.** Supply a CSV/TSV with exactly these required
+columns (additional columns are permitted):
+
+```text
+example_id,model_name,source_en,reference_cs,generated_cs
+```
+
+Use model names such as `base_llama`, `random_ft_llama`, `low_spf_ft_llama`,
+`medium_spf_ft_llama`, and `high_spf_ft_llama`. Every supplied condition must have
+the same unique IDs and identical corresponding sources/references. The scorer
+evaluates the standalone `generated_cs`, without conditioning on source/reference.
+It never generates model responses itself.
+
+```powershell
+# Fp-only comparison; works before calibration exists:
+python -m src.evaluation.compare_generations --input generations.csv --save-tokens --local-files-only
+# With separate empirical calibration, using identical scoring settings:
+python -m src.evaluation.compare_generations --input generations.csv --calibration results/generated/naturalness/calibration.json --save-tokens --local-files-only
+```
+
+All models share one frozen scorer and one optional calibrated threshold.
+Calibration settings/signature and overlap are checked again at comparison time.
+All conditions use the same intersection of successfully scored, untruncated IDs;
+excluded counts and all raw records remain available. Sentence means receive
+equal weight; SD is sample sentence-level SD (`ddof=1`). Output includes
+`generation_scores.tsv/.jsonl`, `comparison_table.tsv`, `comparison_summary.json`,
+and Fp plots (error bars are sentence SD, not confidence intervals); h-score plots
+appear only with calibration. No fabricated Llama outputs or model rankings are
+included in this repository.
 
 ### Historical language-ID preprocessing commands
 
