@@ -3,6 +3,10 @@ data/raw/*
 
 data/processed/*
 !data/processed/.gitkeep
+!data/processed/train_low_spf.tsv
+!data/processed/train_medium_spf.tsv
+!data/processed/train_high_spf.tsv
+!data/processed/train_random_spf.tsv
 
 .cache/
 .venv/

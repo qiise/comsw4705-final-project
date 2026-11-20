@@ -1,4 +1,49 @@
 
+import math
+import unicodedata
+
+
+def is_punctuation(word):
+    """Only nonempty strings consisting entirely of Unicode P* characters."""
+    return bool(word) and all(unicodedata.category(c).startswith("P") for c in word)
+
+
+def punctuation_transparent_statistics(text, predictions, threshold):
+    """Score cached annotations without retokenizing or altering source text.
+
+    Coverage uses all retained (non-punctuation) tokens, including uncertain
+    words and symbols. Attached punctuation never removes a lexical token.
+    Invalid or incomplete annotations fail rather than trigger inference.
+    """
+    if not isinstance(threshold, (int, float)) or not 0 <= threshold <= 1:
+        raise ValueError("Missing/invalid confidence threshold")
+    tags, end, removed = [], 0, 0
+    fields = {"word", "label", "model_label", "confidence", "reason", "start", "end"}
+    labels = {"en", "es", "unknown", "ambiguous", "mixed", "fw", "ne", "other"}
+    for i, p in enumerate(predictions):
+        missing = fields - p.keys()
+        if missing:
+            raise ValueError(f"Token {i}: missing fields {sorted(missing)}")
+        start, stop, word, score = p["start"], p["end"], p["word"], p["confidence"]
+        if (not isinstance(start, int) or not isinstance(stop, int)
+                or not end <= start < stop <= len(text) or text[start:stop] != word
+                or text[end:start].strip()):
+            raise ValueError(f"Token {i}: invalid offsets/text or unannotated text")
+        if (p["label"] not in labels or not isinstance(score, (int, float))
+                or not math.isfinite(score) or not 0 <= score <= 1
+                or not isinstance(p["model_label"], str) or not isinstance(p["reason"], str)):
+            raise ValueError(f"Token {i}: invalid label/confidence/metadata")
+        end = stop
+        if is_punctuation(word):
+            removed += 1
+        else:
+            tags.append(p["label"] if score >= threshold and p["reason"] != "low_confidence" else "unknown")
+    if text[end:].strip():
+        raise ValueError("Missing annotations for trailing text")
+    return {**switching_statistics(tags), "punctuation_token_count": removed,
+            "original_token_count": len(predictions)}
+
+
 def switching_statistics(tags):
     """Count only original adjacent en/es boundaries; excluded labels break adjacency.
 

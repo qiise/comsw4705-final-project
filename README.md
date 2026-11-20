@@ -7,6 +7,42 @@ frequency, not naturalness.
 
 ## Setup and commands
 
+### Prepare frequency subsets from the existing full cache
+
+```bash
+python src/create_frequency_subsets.py --seed 42 --target 250
+python -m unittest discover -s tests -p test_frequency_subsets.py -v
+```
+
+This standard-library-only path performs **no language-ID inference or fine-tuning**.
+It validates all 10,703 cached rows against the raw training sentences and removes
+only standalone Unicode punctuation for SPF. All other uncertain tokens still
+interrupt adjacency. Coverage excludes punctuation from its denominator.
+The strict metric described below remains available for historical comparison.
+
+The current cache yields 2,437 low, 3,840 medium and 559 high candidates. With
+seed 42, deduplication and exact reliable-word length matching permit **250 rows
+per group**, plus a disjoint 250-row random baseline. All four have the same
+11–19 reliable-word length distribution; 3,326 rows change frequency groups.
+
+Outputs in `data/processed/`:
+
+- `train_{low,medium,high}_spf.tsv` and `train_random_spf.tsv`: original `EN, CS`
+  fields only, ready for the training loader.
+- `train_switching_punctuation_transparent.tsv`: all rows with new and old scores.
+- `train_spf_subset_metadata.tsv`: selected IDs, scores, lengths and token counts.
+- `train_spf_subset_summary.json`: candidate distributions, transition counts,
+  feasibility, hashes, duplicate checks and validation.
+- `README_spf_subsets.txt`: construction details, limitations and commands.
+
+The random baseline uses the same quality-eligible pool, excludes group samples,
+and matches their lengths exactly. Token totals are whitespace/cached-word
+proxies; actual Llama token totals depend on the partner's tokenizer and prompt.
+These generated files are gitignored and must be transferred separately.
+Original raw files, cached annotations and previous reports are unchanged.
+
+### Historical language-ID preprocessing commands
+
 Run from the repository root using your working Python installation (Python 3.10+
 recommended). A virtual environment is optional. The existing `explore_data.py`
 is unchanged; the commands below use the already downloaded `data/raw/train.tsv`.
