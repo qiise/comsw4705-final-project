@@ -7,6 +7,60 @@ frequency, not naturalness.
 
 ## Setup and commands
 
+### Llama 3 8B QLoRA training pipeline
+
+The training pipeline is in `src/training/`; its single shared configuration is
+`configs/llama3_qlora.json`. See [the Google Cloud training guide](docs/google_cloud_training.md)
+for verified authors' settings, our documented T4 adaptations, gated model
+access, environment installation, token counts, adapter reloads and backups.
+Training dependencies are isolated in `requirements-training.txt`.
+
+CPU-only preparation (no Llama weights or CUDA initialization):
+
+```bash
+python -m unittest discover -s tests -p test_training.py -v
+python -m src.training.train_qlora --dry-run --dataset data/processed/train_random_spf.tsv
+python -m src.training.run_experiments
+python -m src.training.generate --condition all --dry-run
+```
+
+All four dry runs recognize 250 examples. Without the official cached tokenizer,
+reports explicitly leave actual Llama token counts unavailable; mocked unit
+tests are not reported as real tokenization. After obtaining Hugging Face access,
+`python -m src.training.run_experiments --download-tokenizer` performs real
+tokenization checks without fetching weights. Prompts and padding have `-100`
+labels; only the original CS response and end-of-turn token contribute to loss.
+Original punctuation/whitespace is preserved. Overlength examples block training.
+
+After setting up the GPU VM as described in the guide, run the smoke first:
+
+```bash
+python -m src.training.train_qlora --smoke-test --dataset data/processed/train_random_spf.tsv
+```
+
+Only after it passes, run the four independent conditions:
+
+```bash
+python -m src.training.train_qlora --dataset data/processed/train_random_spf.tsv
+python -m src.training.train_qlora --dataset data/processed/train_low_spf.tsv
+python -m src.training.train_qlora --dataset data/processed/train_medium_spf.tsv
+python -m src.training.train_qlora --dataset data/processed/train_high_spf.tsv
+python -m src.training.generate --condition all
+```
+
+The explicit launcher `python -m src.training.run_experiments --run-all` is an
+alternative to the four training commands; it requires a matching successful
+smoke and preflights all subsets before training. Adapters are separate under
+`outputs/adapters/<condition>/adapter/`. Generation writes the evaluator's exact
+five-column CSV to `outputs/generations/all_conditions.csv` and one file per
+condition. All five conditions use identical dev IDs/prompts and greedy decoding.
+`outputs/` is gitignored. No cloud resources are provisioned by these commands.
+
+Local testing includes CPU data/masking tests and a two-step random tiny-Llama
+LoRA Trainer test with verified adapter updates, save/reload and hidden states.
+This is not a successful Llama 3 8B QLoRA run: official tokenizer checks, CUDA
+NF4/FP16 behavior, T4 memory fit, GPU smoke and full training remain pending.
+
 ### Prepare frequency subsets from the existing full cache
 
 ```bash

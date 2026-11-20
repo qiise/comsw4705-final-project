@@ -10,6 +10,8 @@ data/processed/*
 
 .cache/
 .venv/
+.venv-training/
+outputs/
 __pycache__/
 *.py[cod]
 results/generated/*

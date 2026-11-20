@@ -1,0 +1,10 @@
+# Separate Linux GPU virtual environment; install CUDA PyTorch as documented.
+torch==2.7.1
+transformers==4.53.2
+tokenizers==0.21.2
+peft==0.16.0
+accelerate==1.8.1
+bitsandbytes==0.46.1
+huggingface_hub==0.33.2
+safetensors==0.5.3
+numpy==2.2.6
