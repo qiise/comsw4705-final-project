@@ -1,6 +1,6 @@
 {
-  "model_id": "meta-llama/Meta-Llama-3-8B-Instruct",
-  "revision": "8afb486c1db24fe5011ec46dfbe5b5dccdb575c2",
+  "model_id": "meta-llama/Llama-3.2-3B-Instruct",
+  "revision": "0cb88a4f764b7a12671c53f0838cd831a0843b95",
   "seed": 42,
   "expected_examples": 250,
   "max_sequence_length": 256,
