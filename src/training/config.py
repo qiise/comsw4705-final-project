@@ -16,8 +16,8 @@ def load_config(path=DEFAULT_CONFIG):
     required = set(json.loads(DEFAULT_CONFIG.read_text(encoding="utf-8")))
     if set(config) != required:
         raise ValueError(f"Configuration fields differ: missing {required-set(config)}, extra {set(config)-required}")
-    if config["model_id"] != "meta-llama/Meta-Llama-3-8B-Instruct":
-        raise ValueError("This pipeline requires the specified official Llama 3 8B Instruct checkpoint")
+    if config["model_id"] != "meta-llama/Llama-3.2-3B-Instruct":
+        raise ValueError("This pipeline requires the specified official Llama 3 3B Instruct checkpoint")
     if len(config["revision"]) != 40 or any(c not in "0123456789abcdef" for c in config["revision"]):
         raise ValueError("Pin model revision to a full commit SHA")
     for key in ("expected_examples", "max_sequence_length", "lora_rank", "lora_alpha", "per_device_batch_size",
