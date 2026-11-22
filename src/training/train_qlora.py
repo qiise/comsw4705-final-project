@@ -66,7 +66,7 @@ def train(args, config, rows, condition):
         save_json(ROOT / "outputs/preflight" / f"{condition}_overlength.json", token_report)
         raise ValueError("Overlength examples found; revise shared maximum length and repeat smoke for all conditions")
     # Check the smoke generation source before downloading or training 3B.
-    smoke_source = load_pairs(ROOT / "data/raw/dev.tsv")[0]["EN"] if args.smoke_test else None
+    smoke_source = load_pairs(ROOT / "src/data/raw/dev.tsv")[0]["EN"] if args.smoke_test else None
     output = args.output_dir or output_directory(condition, "smoke" if args.smoke_test else "train")
     if output.exists() and any(output.iterdir()):
         raise ValueError(f"Refusing to overwrite existing run: {output}; choose a new --output-dir")
