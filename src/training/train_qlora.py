@@ -65,7 +65,7 @@ def train(args, config, rows, condition):
     if token_report["overlength_examples"]:
         save_json(ROOT / "outputs/preflight" / f"{condition}_overlength.json", token_report)
         raise ValueError("Overlength examples found; revise shared maximum length and repeat smoke for all conditions")
-    # Check the smoke generation source before downloading or training 8B.
+    # Check the smoke generation source before downloading or training 3B.
     smoke_source = load_pairs(ROOT / "data/raw/dev.tsv")[0]["EN"] if args.smoke_test else None
     output = args.output_dir or output_directory(condition, "smoke" if args.smoke_test else "train")
     if output.exists() and any(output.iterdir()):
@@ -149,7 +149,7 @@ def train(args, config, rows, condition):
             "peak_allocated_bytes": torch.cuda.max_memory_allocated(), "peak_reserved_bytes": torch.cuda.max_memory_reserved(),
             "adapter_reloaded": False}
         if args.smoke_test:
-            # Release trainer/optimizer/model references before reloading 8B.
+            # Release trainer/optimizer/model references before reloading 3B.
             del trainer, model, trainable, before
             gc.collect()
             torch.cuda.empty_cache()

@@ -30,16 +30,24 @@ def messages(source):
 
 def configure_tokenizer(tokenizer):
     if tokenizer.bos_token_id != 128000 or tokenizer.convert_tokens_to_ids("<|eot_id|>") != 128009:
-        raise ValueError("Not a compatible Llama 3 Instruct tokenizer")
+        raise ValueError("Not a compatible Llama 3.2 3B Instruct tokenizer")
+    
     template = tokenizer.chat_template
     if not isinstance(template, str) or "<|start_header_id|>" not in template or "<|eot_id|>" not in template:
-        raise ValueError("Expected the official Llama 3 chat template")
-    # Official pinned template trims message content; retain its serialization
-    # while preserving source/target whitespace instead. Never add special tokens.
-    template = template.replace("message['content'] | trim", "message['content']")
+            raise ValueError("Expected the official Llama 3 chat template")
+   
+    #Preserve source and target whitespace while retaining Llama's 
+    #original chat serialization. 
+    replacements = {
+        "messages[0]['content']|trim": "messages[0]['content']",
+        "message['content'] | trim": "message['content']",
+    }
+
+    for old, new in replacements.items():
+        template = template.replace(old, new)
     if "trim" in template:
         raise ValueError("Unrecognized whitespace-trimming chat template; inspect before use")
-    tokenizer.chat_template = template
+    
     tokenizer.pad_token = "<|eot_id|>"
     tokenizer.padding_side = "right"
     return tokenizer
